@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Memory Gauntlet</title>
+<style>
+:root{--bg:#eeeef3;--ink:#1b1b2e;--muted:#5d5d78;--pad:#d4d4e2;--lit:#7b2ff7;--bad:#e5383b;--good:#2a9d5c;--btn:#1b1b2e;--btnink:#eeeef3;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0f0f1a;--ink:#ececf8;--muted:#9d9db8;--pad:#25253a;--lit:#b388ff;--btn:#b388ff;--btnink:#12081f}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0f0f1a;--ink:#ececf8;--muted:#9d9db8;--pad:#25253a;--lit:#b388ff;--btn:#b388ff;--btnink:#12081f}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Trebuchet MS",Verdana,sans-serif;display:flex;justify-content:center}
+main{width:100%;max-width:420px;padding:20px 14px 28px}
+h1{font-size:1.9rem;margin:0 0 4px}
+p{margin:0 0 12px;color:var(--muted);line-height:1.5}
+.bar{display:flex;justify-content:space-between;font-size:1.05rem;margin-bottom:10px}
+#status{min-height:1.6em;font-size:1.1rem;margin-bottom:10px;color:var(--ink)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.p{aspect-ratio:1;border:0;border-radius:14px;background:var(--pad);cursor:pointer;transition:background .08s}
+.p.lit{background:var(--lit)}
+.p.good{background:var(--good)}
+.p.bad{background:var(--bad)}
+.p:disabled{cursor:default}
+.p:focus-visible,.go:focus-visible{outline:3px solid var(--lit);outline-offset:2px}
+.go{font:inherit;font-size:1.1rem;padding:12px 28px;border:0;border-radius:999px;background:var(--btn);color:var(--btnink);cursor:pointer;margin-top:16px}
+</style>
+</head>
+<body>
+<main>
+<h1>Memory Gauntlet</h1>
+<p>Watch the pads flash, then repeat the order. Every pad looks identical, every round is a brand new sequence, and every 3rd round you must repeat it in reverse. One mistake ends the run.</p>
+<div class="bar"><span>Round: <b id="round">0</b></span><span>Best: <b id="best">0</b></span></div>
+<div id="status" aria-live="polite">Press start when ready.</div>
+<div class="grid" id="grid"></div>
+<button class="go" id="start">Start</button>
+</main>
+<script>
+(function(){
+var grid=document.getElementById('grid'),status=document.getElementById('status'),roundEl=document.getElementById('round'),bestEl=document.getElementById('best'),startBtn=document.getElementById('start');
+var pads=[],seq=[],idx=0,round=0,rev=false,input=false,best=0,token=0;
+try{best=parseInt(localStorage.getItem('gauntlet-best'),10)||0}catch(e){}
+bestEl.textContent=best;
+for(var i=0;i<9;i++){
+  (function(n){
+    var b=document.createElement('button');b.className='p';b.disabled=true;b.setAttribute('aria-label','Pad '+(n+1));
+    b.addEventListener('click',function(){tap(n)});
+    grid.appendChild(b);pads.push(b);
+  })(i);
+}
+function wait(ms){return new Promise(function(r){setTimeout(r,ms)})}
+function setPads(en){pads.forEach(function(p){p.disabled=!en})}
+function flash(n,cls,ms){pads[n].classList.add(cls);return wait(ms).then(function(){pads[n].classList.remove(cls)})}
+function nextRound(){
+  var my=++token;
+  round++;roundEl.textContent=round;
+  rev=round%3===0;
+  var len=Math.min(2+round,16);
+  seq=[];
+  for(var i=0;i<len;i++){var n;do{n=Math.floor(Math.random()*9)}while(i>0&&n===seq[i-1]&&Math.random()<0.7);seq.push(n)}
+  input=false;setPads(false);
+  status.textContent='Watch carefully ('+len+' pads)'+(rev?' - REVERSE round':'')+'...';
+  var on=Math.max(170,500-round*28),gap=Math.max(90,200-round*8);
+  var p=wait(700);
+  seq.forEach(function(n){p=p.then(function(){if(my!==token)return;return flash(n,'lit',on)}).then(function(){if(my!==token)return;return wait(gap)})});
+  p.then(function(){
+    if(my!==token)return;
+    idx=0;input=true;setPads(true);
+    status.textContent=rev?'Your turn: repeat in REVERSE.':'Your turn: repeat the order.';
+  });
+}
+function tap(n){
+  if(!input)return;
+  var want=rev?seq[seq.length-1-idx]:seq[idx];
+  if(n===want){
+    flash(n,'good',140);idx++;
+    if(idx===seq.length){
+      input=false;setPads(false);status.textContent='Correct! Next round...';
+      setTimeout(nextRound,900);
+    }
+  }else{
+    input=false;setPads(false);flash(n,'bad',500);
+    var done=round-1;
+    if(done>best){best=done;bestEl.textContent=best;try{localStorage.setItem('gauntlet-best',best)}catch(e){}}
+    status.textContent='Wrong pad. You cleared '+done+' round'+(done===1?'':'s')+'.';
+    startBtn.textContent='Try again';startBtn.style.display='';
+  }
+}
+startBtn.addEventListener('click',function(){
+  token++;round=0;startBtn.style.display='none';nextRound();
+});
+})();
+</script>
+</body>
+</html>
